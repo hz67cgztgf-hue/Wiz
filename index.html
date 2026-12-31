@@ -28,6 +28,11 @@
   li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
   li span { display: block; color: var(--soft); font-size: 15px; }
   li button { padding: 10px; border: 0; background: none; color: var(--soft); text-decoration: underline; font-size: 15px; }
+  .goal { margin: 0 0 24px; }
+  .goal label { display: flex; align-items: center; gap: 10px; }
+  .goal input { width: 96px; margin: 0; background: var(--card); }
+  .goal progress:not([hidden]) { display: block; width: 100%; height: 14px; margin: 12px 0 6px; accent-color: var(--accent); }
+  .goal p { margin: 0; }
   #empty { color: var(--soft); }
 </style>
 </head>
@@ -36,6 +41,12 @@
 <main>
   <h1>My runs</h1>
   <p class="totals"><strong id="total">0 km</strong><span id="count"></span></p>
+
+  <section class="goal">
+    <label>Weekly goal (km) <input id="goal" type="number" inputmode="decimal" min="0" step="0.1"></label>
+    <progress id="bar" aria-label="Progress towards weekly goal" value="0" max="1"></progress>
+    <p id="goalText"></p>
+  </section>
 
   <form id="form">
     <label class="wide">Date <input id="date" type="date" required></label>
@@ -56,12 +67,32 @@
   let runs = [];
   try { runs = JSON.parse(localStorage.getItem("runs")) || []; } catch {}
 
+  let goal = 0;
+  try { goal = +localStorage.getItem("goal") || 0; } catch {}
+
   function pace(run) {
     const seconds = Math.round(run.mins * 60 / run.km);
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " per km";
   }
 
+  // Adds up the runs from Monday to Sunday of this week and compares them with the goal.
+  function showGoal() {
+    const monday = new Date(), sunday = new Date();
+    monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+    sunday.setTime(monday.getTime());
+    sunday.setDate(sunday.getDate() + 6);
+    const done = +runs.filter(run => run.date >= dateText(monday) && run.date <= dateText(sunday))
+      .reduce((sum, run) => sum + run.km, 0).toFixed(2);
+    $("bar").hidden = !goal;
+    $("bar").max = goal || 1;
+    $("bar").value = done;
+    $("goalText").textContent = !goal ? done + " km this week. Set a goal to track your progress."
+      : done >= goal ? "Goal reached! " + done + " km this week."
+      : done + " of " + goal + " km this week, " + +(goal - done).toFixed(2) + " km to go.";
+  }
+
   function show() {
+    showGoal();
     const total = runs.reduce((sum, run) => sum + run.km, 0);
     $("total").textContent = +total.toFixed(2) + " km";
     $("count").textContent = "across " + runs.length + (runs.length === 1 ? " run" : " runs");
@@ -86,10 +117,15 @@
     show();
   }
 
-  function today() {
-    const now = new Date();
-    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+  function dateText(day) {
+    return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0")].join("-");
   }
+
+  $("goal").oninput = () => {
+    goal = Math.max(0, +$("goal").value || 0);
+    try { localStorage.setItem("goal", goal); } catch {}
+    showGoal();
+  };
 
   $("form").onsubmit = event => {
     event.preventDefault();
@@ -98,7 +134,8 @@
     $("km").value = $("mins").value = "";
   };
 
-  $("date").value = today();
+  $("date").value = dateText(new Date());
+  $("goal").value = goal || "";
   show();
 </script>
 </body>
